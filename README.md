@@ -1,22 +1,33 @@
-# NYX CITY — Android 3D
+# Mythøs Network — NYX Roleplay
 
-Protótipo de jogo de ação e mundo aberto em terceira pessoa, desenvolvido em Godot 4 para Android, com renderização mobile usando Compatibility / OpenGL.
+Projeto oficial da Mythøs Network. O repositório mantém os componentes do ecossistema organizados em pastas independentes.
 
-## Primeira versão jogável
-- Cidade 3D procedural low-poly, sem dependência de pacotes de modelos externos.
+## NYX CITY — jogo 3D Android
+
+A pasta `game/` contém o protótipo de jogo de ação em mundo aberto, em terceira pessoa, desenvolvido em Godot 4 para Android.
+
+### Primeira versão em desenvolvimento
+- Mundo urbano 3D procedural em estilo low-poly, otimizado para celular.
 - Personagem controlável em terceira pessoa.
-- Controles touch na tela: direcional, correr, pular, ação, golpe e empregos.
-- Dinheiro e primeira missão de entrega com recompensa.
-- Pontos de interesse: central NYX, hospital, delegacia, garagem e pontos de emprego.
-- Teclas WASD, Shift, Espaço, E e F para teste no PC.
+- Controles touch: direcional, correr, pular, ação, golpe e empregos.
+- Dinheiro e missão inicial de entrega com recompensa.
+- Pontos de interesse: NYX Central, hospital, delegacia, garagem e locais de emprego.
+- Exportação Android automatizada pelo GitHub Actions.
 
-## Abrir
+### Abrir o projeto
 1. Instale Godot 4.3 ou superior.
-2. Importe a pasta `game/` pelo Project Manager.
+2. Importe a pasta `game/` no Project Manager.
 3. Execute `main.tscn`.
 
-## Android
-O workflow `.github/workflows/build-nyx-city-android.yml` prepara o ambiente Godot/Android e tenta exportar o APK. Para exportação Android, os templates oficiais do Godot e o Android SDK devem estar disponíveis no runner.
+O APK Android é gerado pelo workflow `.github/workflows/build-nyx-city-android.yml`, quando o build estiver validado.
 
-## Próximas etapas
-Veículos dirigíveis, NPCs com IA, combate completo, lojas/interiores, mapa/minimapa, salvamento persistente, áudio, animações e multiplayer online ainda não fazem parte deste protótipo inicial.
+## Estrutura do repositório
+- `game/` — jogo 3D NYX CITY em Godot.
+- `app/` — aplicativo/backend auxiliar.
+- `launcher/` — launcher Android.
+- `server/` — servidor e configurações.
+- `assets/` — identidade visual e recursos.
+- `docs/` — documentação.
+
+## Estado do jogo
+Este é um protótipo inicial. Veículos dirigíveis, NPCs com IA, combate completo, interiores, minimapa, salvamento persistente, animações, áudio e multiplayer online ainda precisam ser implementados e testados antes de uma versão de lançamento.
