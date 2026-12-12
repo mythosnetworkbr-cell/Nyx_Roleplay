@@ -21,6 +21,10 @@ var vehicles: Array[CharacterBody3D] = []
 var npc_nodes: Array[CharacterBody3D] = []
 var wanted_level := 0
 var wanted_label: Label
+var health_label: Label
+var police_unit: CharacterBody3D
+var player_health := 100
+var police_hit_cooldown := 0.0
 var vehicle_speed := 0.0
 var npc_attack_cooldown := 0.0
 
@@ -188,6 +192,13 @@ func _build_hud() -> void:
     wanted_label.add_theme_color_override("font_color", Color("#ffcf70"))
     touch_root.add_child(wanted_label)
 
+    health_label = Label.new()
+    health_label.text = "VIDA: 100%"
+    health_label.position = Vector2(24, 118)
+    health_label.add_theme_font_size_override("font_size", 16)
+    health_label.add_theme_color_override("font_color", Color("#ff8f8f"))
+    touch_root.add_child(health_label)
+
     var cash := Label.new()
     cash.name = "CashLabel"
     cash.text = "$ %d" % money
@@ -344,7 +355,7 @@ func _create_vehicle(pos: Vector3, paint: Color, label: String) -> void:
 func _toggle_vehicle() -> void:
     if active_vehicle == null:
         var nearest: CharacterBody3D
-        var best := 5.0
+        var best := 7.0
         for car in vehicles:
             if not is_instance_valid(car):
                 continue
@@ -433,14 +444,59 @@ func _update_civilians(delta: float) -> void:
 
 func _update_police(delta: float) -> void:
     if wanted_level <= 0:
+        if is_instance_valid(police_unit):
+            police_unit.queue_free()
+        police_unit = null
         return
-    npc_attack_cooldown = maxf(0.0, npc_attack_cooldown - delta)
-    if npc_attack_cooldown > 0.0:
-        return
-    npc_attack_cooldown = 4.0
-    _set_status("A polícia está procurando você. Fuja da área ou aguarde para perder o nível de procurado.")
-    wanted_level = maxi(0, wanted_level - 1)
-    wanted_label.text = "PROCURADO: %d/5" % wanted_level
+    if not is_instance_valid(police_unit):
+        police_unit = CharacterBody3D.new()
+        police_unit.name = "PoliceOfficer"
+        police_unit.position = player.global_position + Vector3(18, 0, 18)
+        var officer_mesh := MeshInstance3D.new()
+        var officer_capsule := CapsuleMesh.new()
+        officer_capsule.radius = 0.38
+        officer_capsule.height = 1.8
+        officer_mesh.mesh = officer_capsule
+        officer_mesh.position.y = 0.95
+        officer_mesh.material_override = _material(Color("#315f9e"))
+        police_unit.add_child(officer_mesh)
+        var officer_collider := CollisionShape3D.new()
+        var officer_shape := CapsuleShape3D.new()
+        officer_shape.radius = 0.38
+        officer_shape.height = 1.8
+        officer_collider.shape = officer_shape
+        officer_collider.position.y = 0.95
+        police_unit.add_child(officer_collider)
+        add_child(police_unit)
+        _set_status("Você está sendo procurado! Um policial foi enviado para interceptar você.")
+    var chase_target := player.global_position
+    if active_vehicle != null:
+        chase_target = active_vehicle.global_position
+    var chase := chase_target - police_unit.global_position
+    chase.y = 0.0
+    if chase.length() > 1.8:
+        var direction := chase.normalized()
+        police_unit.velocity.x = direction.x * 4.2
+        police_unit.velocity.z = direction.z * 4.2
+        police_unit.rotation.y = atan2(-direction.x, -direction.z)
+    else:
+        police_unit.velocity.x = 0.0
+        police_unit.velocity.z = 0.0
+        police_hit_cooldown = maxf(0.0, police_hit_cooldown - delta)
+        if police_hit_cooldown <= 0.0:
+            police_hit_cooldown = 2.5
+            player_health = maxi(0, player_health - 10)
+            health_label.text = "VIDA: %d%%" % player_health
+            _set_status("A polícia alcançou você! Sua vida caiu para %d%%." % player_health)
+            if player_health <= 0:
+                player_health = 100
+                wanted_level = 0
+                player.global_position = Vector3(0, 1, 12)
+                health_label.text = "VIDA: 100%"
+                wanted_label.text = "PROCURADO: 0/5"
+                _set_status("Você foi levado ao hospital. Vida restaurada e nível de procurado removido.")
+    police_unit.velocity.y -= GRAVITY * delta
+    police_unit.move_and_slide()
 
 func _make_job_marker(pos: Vector3) -> void:
     var marker := MeshInstance3D.new()
