@@ -52,14 +52,17 @@ jobs:
       - name: Import Godot project
         run: godot --headless --editor --path game --quit
 
+      - name: Validate gameplay startup
+        run: godot --headless --path game --quit-after 10
+
       - name: Export Android APK
         run: |
           mkdir -p build
-          godot --headless --path game --export-debug "Android" build/NYX_CITY-debug.apk
+          godot --headless --path game --export-debug "Android" build/NYX_CITY-v0.1.0-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: NYX-CITY-Android-debug
-          path: build/NYX_CITY-debug.apk
+          name: NYX-CITY-v0.1.0-Android-debug
+          path: build/NYX_CITY-v0.1.0-debug.apk
           if-no-files-found: error
