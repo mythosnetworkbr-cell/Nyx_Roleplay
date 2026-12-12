@@ -1,121 +1,308 @@
 extends Node3D
 
+const WALK_SPEED := 5.2
+const RUN_SPEED := 8.0
+const GRAVITY := 18.0
+const JUMP_VELOCITY := 6.0
+
 var player: CharacterBody3D
 var camera: Camera3D
-var city_label: Label
-var speed := 8.0
-var gravity := 18.0
+var status_label: Label
+var money := 2500
+var current_job := ""
+var job_target := Vector3.ZERO
+var job_active := false
+var controls := {"forward": false, "back": false, "left": false, "right": false, "run": false}
+var touch_root: Control
 
-func _ready():
+func _ready() -> void:
     _build_world()
     _build_player(Vector3(0, 1, 12))
-    _build_ui()
+    _build_hud()
+    _set_status("Bem-vindo a NYX CITY. Explore a cidade e encontre um emprego.")
 
-func _build_world():
-    var env := WorldEnvironment.new()
-    var e := Environment.new()
-    e.background_mode = Environment.BG_COLOR
-    e.background_color = Color("07101f")
-    e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    e.ambient_light_color = Color("9c8cff")
-    e.ambient_light_energy = 0.45
-    env.environment = e
-    add_child(env)
+func _build_world() -> void:
+    var world_env := WorldEnvironment.new()
+    var env := Environment.new()
+    env.background_mode = Environment.BG_COLOR
+    env.background_color = Color("#101827")
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color = Color("#b8a5ff")
+    env.ambient_light_energy = 0.65
+    world_env.environment = env
+    add_child(world_env)
 
     var sun := DirectionalLight3D.new()
-    sun.rotation_degrees = Vector3(-52, -25, 0)
-    sun.light_energy = 1.2
+    sun.rotation_degrees = Vector3(-48, -28, 0)
+    sun.light_energy = 1.1
     add_child(sun)
 
-    _box("Ground", Vector3(0,-0.5,0), Vector3(180,1,120), Color("202534"))
-    _city(Vector3(-58,0,-8), "CURITIBA", Color("34275c"))
-    _city(Vector3(58,0,-8), "FLORIANÓPOLIS", Color("173f52"))
-    _bridge()
-    _lookout(Vector3(0,4,-38))
-    _nyx_store(Vector3(24,0,22))
-    _hospital(Vector3(-25,0,24))
-    _police(Vector3(-45,0,25))
-    _university(Vector3(45,0,-30))
+    _solid_box("Asphalt", Vector3(0, -0.6, 0), Vector3(180, 1, 180), Color("#252b36"))
+    _solid_box("Central Avenue", Vector3(0, -0.02, 0), Vector3(18, 0.08, 150), Color("#171c26"))
+    _solid_box("Cross Street", Vector3(0, 0.0, 0), Vector3(150, 0.08, 18), Color("#171c26"))
+    for x in [-8.0, 8.0]:
+        _solid_box("Sidewalk", Vector3(x, 0.12, 0), Vector3(2, 0.25, 150), Color("#737987"))
+    for z in [-8.0, 8.0]:
+        _solid_box("Sidewalk", Vector3(0, 0.12, z), Vector3(150, 0.25, 2), Color("#737987"))
 
-func _city(origin: Vector3, name: String, accent: Color):
-    for x in range(-3,4):
-        for z in range(-2,3):
-            var h := 3.0 + float(abs(x*3+z*2)%5)
-            _box(name+"_Building", origin+Vector3(x*8,h/2,z*8), Vector3(5,h,5), accent.lerp(Color.WHITE,0.08))
-    _box(name+"_Road", origin+Vector3(0,0.02,0), Vector3(65,0.1,5), Color("11141d"))
+    var palette := [Color("#39445c"), Color("#4b3d69"), Color("#34566a"), Color("#5a4656"), Color("#45515a")]
+    var index := 0
+    for x in [-48.0, -32.0, -20.0, 20.0, 32.0, 48.0]:
+        for z in [-48.0, -30.0, 30.0, 48.0]:
+            var height := 7.0 + float((index * 7) % 18)
+            _solid_box("City Building %02d" % index, Vector3(x, height / 2.0, z), Vector3(10, height, 10), palette[index % palette.size()])
+            _label_3d("NYX", Vector3(x, height + 1.0, z))
+            index += 1
 
-func _bridge():
-    _box("BridgeDeck", Vector3(0,2,0), Vector3(28,1.2,8), Color("555b70"))
-    for x in [-12.0,-7.0,-2.0,3.0,8.0,13.0]:
-        var p := MeshInstance3D.new()
-        var mesh := CylinderMesh.new()
-        mesh.top_radius = 0.35; mesh.bottom_radius = 0.55; mesh.height = 13
-        p.mesh = mesh
-        p.position = Vector3(x,8,0)
-        p.rotation_degrees = Vector3(0,0,0)
-        p.material_override = _mat(Color("8b5cf6"))
-        add_child(p)
-    for x in [-12.0,-7.0,-2.0,3.0,8.0,13.0]:
-        var arch := MeshInstance3D.new()
-        var torus := TorusMesh.new()
-        torus.inner_radius = 3.2; torus.outer_radius = 3.5
-        arch.mesh = torus
-        arch.position = Vector3(x,8,0)
-        arch.rotation_degrees = Vector3(90,0,0)
-        arch.material_override = _mat(Color("a78bfa"))
-        add_child(arch)
+    _make_landmark("NYX CENTRAL", Vector3(0, 0, -56), Vector3(18, 12, 12), Color("#6d42bd"))
+    _make_landmark("HOSPITAL", Vector3(-36, 0, 20), Vector3(14, 8, 12), Color("#dce5ef"))
+    _make_landmark("DELEGACIA", Vector3(36, 0, 20), Vector3(14, 8, 12), Color("#244c83"))
+    _make_landmark("NYX GARAGE", Vector3(36, 0, -36), Vector3(14, 7, 12), Color("#b45a32"))
+    _make_job_marker(Vector3(0, 0, 25))
+    _make_job_marker(Vector3(-48, 0, -18))
+    _make_job_marker(Vector3(48, 0, 48))
 
-func _lookout(pos: Vector3):
-    _box("Mirante",pos+Vector3(0,3,0),Vector3(14,6,10),Color("334155"))
-    _label3d("MIRANTE NYX",pos+Vector3(0,7,0))
-
-func _nyx_store(pos: Vector3):
-    _box("NyxStore",pos+Vector3(0,3,0),Vector3(12,6,10),Color("6d28d9"))
-    _label3d("NYXSTORE • ROUPAS",pos+Vector3(0,7,0))
-
-func _hospital(pos: Vector3):
-    _box("Hospital",pos+Vector3(0,3,0),Vector3(12,6,10),Color("e5e7eb"))
-    _label3d("HOSPITAL",pos+Vector3(0,7,0))
-
-func _police(pos: Vector3):
-    _box("Police",pos+Vector3(0,2,0),Vector3(10,4,8),Color("1e3a8a"))
-    _label3d("POLÍCIA • BOPE",pos+Vector3(0,5,0))
-
-func _university(pos: Vector3):
-    _box("University",pos+Vector3(0,3,0),Vector3(14,6,10),Color("854d0e"))
-    _label3d("UNIVERSIDADE",pos+Vector3(0,7,0))
-
-func _build_player(pos: Vector3):
+func _build_player(spawn: Vector3) -> void:
     player = CharacterBody3D.new()
-    player.position = pos
+    player.name = "Player"
+    player.position = spawn
     add_child(player)
+
     var body := MeshInstance3D.new()
-    var capsule := CapsuleMesh.new(); capsule.height=1.8; capsule.radius=0.42
-    body.mesh=capsule; body.material_override=_mat(Color("d8b4fe")); body.position.y=1.0
+    var mesh := CapsuleMesh.new()
+    mesh.radius = 0.42
+    mesh.height = 1.8
+    body.mesh = mesh
+    body.position.y = 1.0
+    body.material_override = _material(Color("#c4a7ff"))
     player.add_child(body)
-    var shape := CollisionShape3D.new(); var capsule_shape:=CapsuleShape3D.new(); capsule_shape.height=1.8; capsule_shape.radius=0.42
-    shape.shape=capsule_shape; shape.position.y=1.0; player.add_child(shape)
-    camera=Camera3D.new(); camera.position=Vector3(0,5,8); camera.look_at_from_position(camera.position,Vector3(0,1,0)); player.add_child(camera)
 
-func _physics_process(delta):
-    if not player: return
-    var dir=Vector3(Input.get_axis("move_left","move_right"),0,Input.get_axis("move_forward","move_back"))
-    if dir.length()>0: dir=dir.normalized(); player.velocity.x=dir.x*speed; player.velocity.z=dir.z*speed
-    else: player.velocity.x=move_toward(player.velocity.x,0,speed*delta); player.velocity.z=move_toward(player.velocity.z,0,speed*delta)
-    if not player.is_on_floor(): player.velocity.y-=gravity*delta
+    var collider := CollisionShape3D.new()
+    var capsule := CapsuleShape3D.new()
+    capsule.radius = 0.42
+    capsule.height = 1.8
+    collider.shape = capsule
+    collider.position.y = 1.0
+    player.add_child(collider)
+
+    camera = Camera3D.new()
+    camera.position = Vector3(0, 5.2, 8.5)
+    camera.current = true
+    camera.fov = 72
+    player.add_child(camera)
+    camera.look_at(Vector3(0, 1.0, 0), Vector3.UP)
+
+func _physics_process(delta: float) -> void:
+    if player == null:
+        return
+    var axis := Vector2(
+        float(controls["right"]) - float(controls["left"]),
+        float(controls["back"]) - float(controls["forward"])
+    )
+    if axis.length() > 1.0:
+        axis = axis.normalized()
+
+    var forward := -camera.global_basis.z
+    forward.y = 0.0
+    forward = forward.normalized()
+    var right := camera.global_basis.x
+    right.y = 0.0
+    right = right.normalized()
+    var direction := (right * axis.x + forward * -axis.y).normalized()
+
+    var speed := RUN_SPEED if controls["run"] else WALK_SPEED
+    player.velocity.x = direction.x * speed if direction.length() > 0.01 else move_toward(player.velocity.x, 0.0, WALK_SPEED * delta * 3.0)
+    player.velocity.z = direction.z * speed if direction.length() > 0.01 else move_toward(player.velocity.z, 0.0, WALK_SPEED * delta * 3.0)
+    if not player.is_on_floor():
+        player.velocity.y -= GRAVITY * delta
+    if direction.length() > 0.1:
+        player.rotation.y = atan2(-direction.x, -direction.z)
     player.move_and_slide()
+    _check_job_distance()
 
-func _build_ui():
-    var layer:=CanvasLayer.new(); add_child(layer)
-    city_label=Label.new(); city_label.text="NYX ROLEPLAY  •  CURITIBA ↔ FLORIANÓPOLIS\nWASD para caminhar  •  NyxStore  •  Mirante  •  Ponte dos Arcos"
-    city_label.position=Vector2(24,20); city_label.add_theme_font_size_override("font_size",20); city_label.add_theme_color_override("font_color",Color("f5f3ff")); layer.add_child(city_label)
+func _unhandled_input(event: InputEvent) -> void:
+    if event is InputEventKey and event.pressed and not event.echo:
+        match event.keycode:
+            KEY_W, KEY_UP: controls["forward"] = true
+            KEY_S, KEY_DOWN: controls["back"] = true
+            KEY_A, KEY_LEFT: controls["left"] = true
+            KEY_D, KEY_RIGHT: controls["right"] = true
+            KEY_SHIFT: controls["run"] = true
+            KEY_SPACE: _jump()
+            KEY_E: _interact()
+            KEY_F: _attack()
+    elif event is InputEventKey and not event.pressed:
+        match event.keycode:
+            KEY_W, KEY_UP: controls["forward"] = false
+            KEY_S, KEY_DOWN: controls["back"] = false
+            KEY_A, KEY_LEFT: controls["left"] = false
+            KEY_D, KEY_RIGHT: controls["right"] = false
+            KEY_SHIFT: controls["run"] = false
 
-func _box(n:String,pos:Vector3,size:Vector3,c:Color):
-    var m:=MeshInstance3D.new(); m.name=n; var b:=BoxMesh.new(); b.size=size; m.mesh=b; m.position=pos; m.material_override=_mat(c); add_child(m)
-    var cs:=StaticBody3D.new(); cs.position=pos; var col:=CollisionShape3D.new(); var sh:=BoxShape3D.new(); sh.size=size; col.shape=sh; cs.add_child(col); add_child(cs)
+func _build_hud() -> void:
+    var layer := CanvasLayer.new()
+    layer.layer = 10
+    add_child(layer)
+    touch_root = Control.new()
+    touch_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    layer.add_child(touch_root)
 
-func _mat(c:Color):
-    var m:=StandardMaterial3D.new(); m.albedo_color=c; m.roughness=0.72; return m
+    var title := Label.new()
+    title.text = "NYX CITY"
+    title.position = Vector2(24, 18)
+    title.add_theme_font_size_override("font_size", 28)
+    title.add_theme_color_override("font_color", Color("#d8c5ff"))
+    touch_root.add_child(title)
 
-func _label3d(t:String,pos:Vector3):
-    var l:=Label3D.new(); l.text=t; l.position=pos; l.font_size=48; l.modulate=Color("ffffff"); l.outline_size=8; add_child(l)
+    status_label = Label.new()
+    status_label.position = Vector2(24, 58)
+    status_label.size = Vector2(620, 72)
+    status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    status_label.add_theme_font_size_override("font_size", 16)
+    status_label.add_theme_color_override("font_color", Color.WHITE)
+    touch_root.add_child(status_label)
+
+    var cash := Label.new()
+    cash.name = "CashLabel"
+    cash.text = "$ %d" % money
+    cash.position = Vector2(1040, 22)
+    cash.add_theme_font_size_override("font_size", 24)
+    cash.add_theme_color_override("font_color", Color("#8df0bd"))
+    touch_root.add_child(cash)
+
+    _add_hold_button("▲", "forward", Vector2(92, -174), false)
+    _add_hold_button("▼", "back", Vector2(92, -76), false)
+    _add_hold_button("◀", "left", Vector2(24, -125), false)
+    _add_hold_button("▶", "right", Vector2(160, -125), false)
+    _add_hold_button("CORRER", "run", Vector2(250, -95), false)
+    _add_action_button("PULAR", Vector2(-170, -190), _jump)
+    _add_action_button("AÇÃO", Vector2(-170, -112), _interact)
+    _add_action_button("GOLPE", Vector2(-170, -34), _attack)
+    _add_action_button("EMPREGOS", Vector2(-330, -34), _show_jobs)
+
+func _add_hold_button(caption: String, action: String, offset: Vector2, right_side: bool) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.size = Vector2(64, 64)
+    if right_side:
+        button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    else:
+        button.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+    button.position = offset
+    button.modulate = Color(0.83, 0.75, 1.0, 0.88)
+    touch_root.add_child(button)
+    button.button_down.connect(func(): controls[action] = true)
+    button.button_up.connect(func(): controls[action] = false)
+
+func _add_action_button(caption: String, offset: Vector2, callback: Callable) -> void:
+    var button := Button.new()
+    button.text = caption
+    button.size = Vector2(112, 62)
+    button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    button.position = offset
+    button.modulate = Color(0.76, 0.64, 1.0, 0.94)
+    touch_root.add_child(button)
+    button.pressed.connect(callback)
+
+func _jump() -> void:
+    if player != null and player.is_on_floor():
+        player.velocity.y = JUMP_VELOCITY
+
+func _show_jobs() -> void:
+    var dialog := AcceptDialog.new()
+    dialog.title = "CENTRAL DE EMPREGOS"
+    dialog.dialog_text = "Escolha um serviço no ponto de emprego.\n\n• Entregador — $350\n• Motorista — $450\n• Coletor urbano — $400\n• Mecânico — $500\n\nAproxime-se de um marcador roxo e toque em AÇÃO para iniciar."
+    add_child(dialog)
+    dialog.popup_centered(Vector2i(520, 300))
+
+func _interact() -> void:
+    if not job_active:
+        var nearest := _nearest_job_marker()
+        if nearest == Vector3.INF:
+            _set_status("Aproxime-se de um marcador roxo para pegar um serviço.")
+            return
+        current_job = "Entrega urbana"
+        job_target = Vector3(48, 0, -18) if player.global_position.x < 0 else Vector3(-48, 0, -18)
+        job_active = true
+        _set_status("Serviço iniciado: Entrega urbana. Vá até o marcador verde no mapa.")
+    else:
+        _check_job_distance(true)
+
+func _check_job_distance(force_check: bool = false) -> void:
+    if not job_active:
+        return
+    if player.global_position.distance_to(job_target) < 7.0:
+        money += 350
+        job_active = false
+        var cash_label := touch_root.get_node_or_null("CashLabel") as Label
+        if cash_label:
+            cash_label.text = "$ %d" % money
+        _set_status("Entrega concluída! Você recebeu $350. Procure outro serviço.")
+    elif force_check and player.global_position.distance_to(job_target) > 7.0:
+        _set_status("O destino ainda está longe. Continue seguindo pela cidade.")
+
+func _nearest_job_marker() -> Vector3:
+    var markers := [Vector3(0, 0, 25), Vector3(-48, 0, -18), Vector3(48, 0, 48)]
+    var nearest := Vector3.INF
+    var best := 999999.0
+    for marker in markers:
+        var distance := player.global_position.distance_to(marker)
+        if distance < best:
+            best = distance
+            nearest = marker
+    return nearest if best < 9.0 else Vector3.INF
+
+func _attack() -> void:
+    _set_status("Ação de combate selecionada. Sistema de combate e NPCs será expandido na próxima etapa.")
+
+func _make_job_marker(pos: Vector3) -> void:
+    var marker := MeshInstance3D.new()
+    var cylinder := CylinderMesh.new()
+    cylinder.top_radius = 1.2
+    cylinder.bottom_radius = 1.2
+    cylinder.height = 0.25
+    marker.mesh = cylinder
+    marker.position = pos + Vector3(0, 0.35, 0)
+    marker.material_override = _material(Color("#a78bfa"))
+    add_child(marker)
+    _label_3d("EMPREGOS", pos + Vector3(0, 2.0, 0))
+
+func _make_landmark(label: String, pos: Vector3, size: Vector3, color: Color) -> void:
+    _solid_box(label, pos + Vector3(0, size.y / 2.0, 0), size, color)
+    _label_3d(label, pos + Vector3(0, size.y + 1.0, 0))
+
+func _solid_box(label: String, pos: Vector3, size: Vector3, color: Color) -> void:
+    var body := StaticBody3D.new()
+    body.name = label
+    body.position = pos
+    var mesh_instance := MeshInstance3D.new()
+    var box := BoxMesh.new()
+    box.size = size
+    mesh_instance.mesh = box
+    mesh_instance.material_override = _material(color)
+    body.add_child(mesh_instance)
+    var collision := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+    shape.size = size
+    collision.shape = shape
+    body.add_child(collision)
+    add_child(body)
+
+func _label_3d(value: String, pos: Vector3) -> void:
+    var label := Label3D.new()
+    label.text = value
+    label.position = pos
+    label.font_size = 32
+    label.outline_size = 8
+    label.modulate = Color.WHITE
+    add_child(label)
+
+func _material(color: Color) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = 0.82
+    return material
+
+func _set_status(message: String) -> void:
+    if status_label:
+        status_label.text = message
