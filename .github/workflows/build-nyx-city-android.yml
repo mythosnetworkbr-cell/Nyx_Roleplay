@@ -1,0 +1,56 @@
+name: Build NYX CITY Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "game/**"
+      - ".github/workflows/build-nyx-city-android.yml"
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.3.1
+          use-dotnet: false
+          include-templates: true
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Configure Android environment
+        run: |
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Import Godot project
+        run: godot --headless --editor --path game --quit
+
+      - name: Export Android APK
+        run: |
+          mkdir -p build
+          godot --headless --path game --export-debug "Android" build/NYX_CITY-debug.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NYX-CITY-Android-debug
+          path: build/NYX_CITY-debug.apk
+          if-no-files-found: error
