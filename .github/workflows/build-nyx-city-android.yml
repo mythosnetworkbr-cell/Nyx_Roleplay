@@ -57,8 +57,8 @@ jobs:
 
       - name: Export Android APK
         run: |
-          mkdir -p build
-          godot --headless --path game --export-debug "Android" build/NYX_CITY-v0.1.0-debug.apk
+          mkdir -p build game/build
+          godot --headless --path game --export-debug "Android" ../build/NYX_CITY-v0.1.0-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
