@@ -14,9 +14,20 @@ var job_target := Vector3.ZERO
 var job_active := false
 var controls := {"forward": false, "back": false, "left": false, "right": false, "run": false}
 var touch_root: Control
+var player_body_mesh: MeshInstance3D
+var player_collider: CollisionShape3D
+var active_vehicle: CharacterBody3D
+var vehicles: Array[CharacterBody3D] = []
+var npc_nodes: Array[CharacterBody3D] = []
+var wanted_level := 0
+var wanted_label: Label
+var vehicle_speed := 0.0
+var npc_attack_cooldown := 0.0
 
 func _ready() -> void:
     _build_world()
+    _spawn_vehicles()
+    _spawn_civilians()
     _build_player(Vector3(0, 1, 12))
     _build_hud()
     _set_status("Bem-vindo a NYX CITY. Explore a cidade e encontre um emprego.")
@@ -74,6 +85,7 @@ func _build_player(spawn: Vector3) -> void:
     mesh.height = 1.8
     body.mesh = mesh
     body.position.y = 1.0
+    player_body_mesh = body
     body.material_override = _material(Color("#c4a7ff"))
     player.add_child(body)
 
@@ -83,6 +95,7 @@ func _build_player(spawn: Vector3) -> void:
     capsule.height = 1.8
     collider.shape = capsule
     collider.position.y = 1.0
+    player_collider = collider
     player.add_child(collider)
 
     camera = Camera3D.new()
@@ -95,30 +108,35 @@ func _build_player(spawn: Vector3) -> void:
 func _physics_process(delta: float) -> void:
     if player == null:
         return
-    var axis := Vector2(
-        float(controls["right"]) - float(controls["left"]),
-        float(controls["back"]) - float(controls["forward"])
-    )
-    if axis.length() > 1.0:
-        axis = axis.normalized()
+    if active_vehicle != null:
+        _drive_vehicle(delta)
+    else:
+        var axis := Vector2(
+            float(controls["right"]) - float(controls["left"]),
+            float(controls["back"]) - float(controls["forward"])
+        )
+        if axis.length() > 1.0:
+            axis = axis.normalized()
 
-    var forward := -camera.global_basis.z
-    forward.y = 0.0
-    forward = forward.normalized()
-    var right := camera.global_basis.x
-    right.y = 0.0
-    right = right.normalized()
-    var direction := (right * axis.x + forward * -axis.y).normalized()
+        var forward := -camera.global_basis.z
+        forward.y = 0.0
+        forward = forward.normalized()
+        var right := camera.global_basis.x
+        right.y = 0.0
+        right = right.normalized()
+        var direction := (right * axis.x + forward * -axis.y).normalized()
 
-    var speed := RUN_SPEED if controls["run"] else WALK_SPEED
-    player.velocity.x = direction.x * speed if direction.length() > 0.01 else move_toward(player.velocity.x, 0.0, WALK_SPEED * delta * 3.0)
-    player.velocity.z = direction.z * speed if direction.length() > 0.01 else move_toward(player.velocity.z, 0.0, WALK_SPEED * delta * 3.0)
-    if not player.is_on_floor():
-        player.velocity.y -= GRAVITY * delta
-    if direction.length() > 0.1:
-        player.rotation.y = atan2(-direction.x, -direction.z)
-    player.move_and_slide()
+        var speed := RUN_SPEED if controls["run"] else WALK_SPEED
+        player.velocity.x = direction.x * speed if direction.length() > 0.01 else move_toward(player.velocity.x, 0.0, WALK_SPEED * delta * 3.0)
+        player.velocity.z = direction.z * speed if direction.length() > 0.01 else move_toward(player.velocity.z, 0.0, WALK_SPEED * delta * 3.0)
+        if not player.is_on_floor():
+            player.velocity.y -= GRAVITY * delta
+        if direction.length() > 0.1:
+            player.rotation.y = atan2(-direction.x, -direction.z)
+        player.move_and_slide()
     _check_job_distance()
+    _update_civilians(delta)
+    _update_police(delta)
 
 func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventKey and event.pressed and not event.echo:
@@ -131,6 +149,7 @@ func _unhandled_input(event: InputEvent) -> void:
             KEY_SPACE: _jump()
             KEY_E: _interact()
             KEY_F: _attack()
+            KEY_V: _toggle_vehicle()
     elif event is InputEventKey and not event.pressed:
         match event.keycode:
             KEY_W, KEY_UP: controls["forward"] = false
@@ -162,6 +181,13 @@ func _build_hud() -> void:
     status_label.add_theme_color_override("font_color", Color.WHITE)
     touch_root.add_child(status_label)
 
+    wanted_label = Label.new()
+    wanted_label.text = "PROCURADO: 0/5"
+    wanted_label.position = Vector2(24, 92)
+    wanted_label.add_theme_font_size_override("font_size", 16)
+    wanted_label.add_theme_color_override("font_color", Color("#ffcf70"))
+    touch_root.add_child(wanted_label)
+
     var cash := Label.new()
     cash.name = "CashLabel"
     cash.text = "$ %d" % money
@@ -179,6 +205,7 @@ func _build_hud() -> void:
     _add_action_button("AÇÃO", Vector2(-170, -112), _interact)
     _add_action_button("GOLPE", Vector2(-170, -34), _attack)
     _add_action_button("EMPREGOS", Vector2(-330, -34), _show_jobs)
+    _add_action_button("VEÍCULO", Vector2(-330, -112), _toggle_vehicle)
 
 func _add_hold_button(caption: String, action: String, offset: Vector2, right_side: bool) -> void:
     var button := Button.new()
@@ -253,7 +280,167 @@ func _nearest_job_marker() -> Vector3:
     return nearest if best < 9.0 else Vector3.INF
 
 func _attack() -> void:
-    _set_status("Ação de combate selecionada. Sistema de combate e NPCs será expandido na próxima etapa.")
+    if active_vehicle != null:
+        _set_status("Saia do veículo para realizar ações a pé.")
+        return
+    var nearest: CharacterBody3D
+    var best_distance := 3.2
+    for npc in npc_nodes:
+        if not is_instance_valid(npc):
+            continue
+        var distance := player.global_position.distance_to(npc.global_position)
+        var toward := (npc.global_position - player.global_position).normalized()
+        var facing := -player.global_basis.z
+        if distance < best_distance and facing.dot(toward) > 0.15:
+            nearest = npc
+            best_distance = distance
+    if nearest == null:
+        _set_status("Nenhum personagem ao alcance. Aproxime-se e fique de frente.")
+        return
+    var hp := int(nearest.get_meta("health", 100)) - 35
+    nearest.set_meta("health", hp)
+    wanted_level = mini(5, wanted_level + 1)
+    wanted_label.text = "PROCURADO: %d/5" % wanted_level
+    if hp <= 0:
+        npc_nodes.erase(nearest)
+        nearest.queue_free()
+        _set_status("Personagem nocauteado. Atenção: seu nível de procurado aumentou.")
+    else:
+        _set_status("Golpe acertou! Vida do personagem: %d%%. Procurado: %d/5." % [hp, wanted_level])
+
+func _spawn_vehicles() -> void:
+    _create_vehicle(Vector3(5.0, 0.55, 10.0), Color("#d83f58"), "NYX SPORT")
+    _create_vehicle(Vector3(-5.0, 0.55, 10.0), Color("#3d8ed8"), "NYX SEDAN")
+    _create_vehicle(Vector3(10.0, 0.55, -12.0), Color("#e0b84c"), "NYX TAXI")
+
+func _create_vehicle(pos: Vector3, paint: Color, label: String) -> void:
+    var car := CharacterBody3D.new()
+    car.name = label.replace(" ", "_")
+    car.position = pos
+    var body := MeshInstance3D.new()
+    var box := BoxMesh.new()
+    box.size = Vector3(2.0, 0.85, 3.7)
+    body.mesh = box
+    body.position.y = 0.55
+    body.material_override = _material(paint)
+    car.add_child(body)
+    var cabin := MeshInstance3D.new()
+    var cabin_mesh := BoxMesh.new()
+    cabin_mesh.size = Vector3(1.65, 0.65, 1.8)
+    cabin.mesh = cabin_mesh
+    cabin.position = Vector3(0, 1.22, -0.15)
+    cabin.material_override = _material(Color("#253044"))
+    car.add_child(cabin)
+    var collider := CollisionShape3D.new()
+    var shape := BoxShape3D.new()
+    shape.size = Vector3(2.0, 1.3, 3.7)
+    collider.shape = shape
+    collider.position.y = 0.7
+    car.add_child(collider)
+    add_child(car)
+    vehicles.append(car)
+    _label_3d(label, pos + Vector3(0, 2.2, 0))
+
+func _toggle_vehicle() -> void:
+    if active_vehicle == null:
+        var nearest: CharacterBody3D
+        var best := 5.0
+        for car in vehicles:
+            if not is_instance_valid(car):
+                continue
+            var distance := player.global_position.distance_to(car.global_position)
+            if distance < best:
+                best = distance
+                nearest = car
+        if nearest == null:
+            _set_status("Chegue perto de um veículo para entrar.")
+            return
+        active_vehicle = nearest
+        vehicle_speed = 0.0
+        player_body_mesh.visible = false
+        player_collider.disabled = true
+        player.global_position = active_vehicle.global_position
+        _set_status("Você entrou no veículo. Use os controles de direção e toque em VEÍCULO para sair.")
+    else:
+        player.global_position = active_vehicle.global_position + active_vehicle.global_basis.x * 2.2 + Vector3.UP
+        player_body_mesh.visible = true
+        player_collider.disabled = false
+        active_vehicle = null
+        vehicle_speed = 0.0
+        _set_status("Você saiu do veículo.")
+
+func _drive_vehicle(delta: float) -> void:
+    var throttle := float(controls["forward"]) - float(controls["back"])
+    var steering := float(controls["right"]) - float(controls["left"])
+    if abs(throttle) > 0.01:
+        vehicle_speed = move_toward(vehicle_speed, throttle * 18.0, 12.0 * delta)
+    else:
+        vehicle_speed = move_toward(vehicle_speed, 0.0, 5.0 * delta)
+    if abs(vehicle_speed) > 0.4:
+        active_vehicle.rotation.y -= steering * delta * sign(vehicle_speed) * 1.45
+    var forward := -active_vehicle.global_basis.z
+    active_vehicle.velocity.x = forward.x * vehicle_speed
+    active_vehicle.velocity.z = forward.z * vehicle_speed
+    active_vehicle.velocity.y -= GRAVITY * delta
+    active_vehicle.move_and_slide()
+    player.global_position = active_vehicle.global_position
+
+func _spawn_civilians() -> void:
+    var positions := [
+        Vector3(-12, 0, -18), Vector3(12, 0, -22), Vector3(-25, 0, 12),
+        Vector3(25, 0, 12), Vector3(-42, 0, 35), Vector3(42, 0, -5),
+        Vector3(0, 0, 42), Vector3(0, 0, -42)
+    ]
+    var colors := [Color("#e4b58b"), Color("#8ab4d8"), Color("#d8a0c0"), Color("#a6c58a")]
+    for i in range(positions.size()):
+        var npc := CharacterBody3D.new()
+        npc.name = "Civilian_%02d" % i
+        npc.position = positions[i]
+        npc.add_to_group("npc")
+        npc.set_meta("health", 100)
+        npc.set_meta("direction", Vector3.RIGHT if i % 2 == 0 else Vector3.LEFT)
+        var mesh_node := MeshInstance3D.new()
+        var capsule_mesh := CapsuleMesh.new()
+        capsule_mesh.radius = 0.34
+        capsule_mesh.height = 1.65
+        mesh_node.mesh = capsule_mesh
+        mesh_node.position.y = 0.9
+        mesh_node.material_override = _material(colors[i % colors.size()])
+        npc.add_child(mesh_node)
+        var collider := CollisionShape3D.new()
+        var capsule_shape := CapsuleShape3D.new()
+        capsule_shape.radius = 0.34
+        capsule_shape.height = 1.65
+        collider.shape = capsule_shape
+        collider.position.y = 0.9
+        npc.add_child(collider)
+        add_child(npc)
+        npc_nodes.append(npc)
+
+func _update_civilians(delta: float) -> void:
+    for npc in npc_nodes:
+        if not is_instance_valid(npc):
+            continue
+        if active_vehicle != null and npc.global_position.distance_to(active_vehicle.global_position) < 2.0:
+            continue
+        var direction: Vector3 = npc.get_meta("direction")
+        npc.velocity.x = direction.x * 1.0
+        npc.velocity.z = direction.z * 1.0
+        npc.velocity.y -= GRAVITY * delta
+        npc.move_and_slide()
+        if abs(npc.position.x) > 55.0:
+            npc.set_meta("direction", -direction)
+
+func _update_police(delta: float) -> void:
+    if wanted_level <= 0:
+        return
+    npc_attack_cooldown = maxf(0.0, npc_attack_cooldown - delta)
+    if npc_attack_cooldown > 0.0:
+        return
+    npc_attack_cooldown = 4.0
+    _set_status("A polícia está procurando você. Fuja da área ou aguarde para perder o nível de procurado.")
+    wanted_level = maxi(0, wanted_level - 1)
+    wanted_label.text = "PROCURADO: %d/5" % wanted_level
 
 func _make_job_marker(pos: Vector3) -> void:
     var marker := MeshInstance3D.new()
