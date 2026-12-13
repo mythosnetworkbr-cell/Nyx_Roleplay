@@ -249,11 +249,27 @@ func _jump() -> void:
         player.velocity.y = JUMP_VELOCITY
 
 func _show_jobs() -> void:
-    var dialog := AcceptDialog.new()
-    dialog.title = "CENTRAL DE EMPREGOS"
-    dialog.dialog_text = "Escolha um serviço no ponto de emprego.\n\n• Entregador — $350\n• Motorista — $450\n• Coletor urbano — $400\n• Mecânico — $500\n\nAproxime-se de um marcador roxo e toque em AÇÃO para iniciar."
-    add_child(dialog)
-    dialog.popup_centered(Vector2i(520, 300))
+    var menu := PopupMenu.new()
+    menu.name = "JobSelection"
+    menu.add_item("Entregador — $350", 0)
+    menu.add_item("Motorista — $450", 1)
+    menu.add_item("Coletor urbano — $400", 2)
+    menu.add_item("Mecânico — $500", 3)
+    menu.id_pressed.connect(_select_job)
+    add_child(menu)
+    menu.popup_centered(Vector2i(360, 220))
+
+func _select_job(job_id: int) -> void:
+    var jobs := [
+        {"name": "Entregador", "payout": 350},
+        {"name": "Motorista", "payout": 450},
+        {"name": "Coletor urbano", "payout": 400},
+        {"name": "Mecânico", "payout": 500}
+    ]
+    var selected: Dictionary = jobs[clampi(job_id, 0, jobs.size() - 1)]
+    current_job = str(selected["name"])
+    job_payout = int(selected["payout"])
+    _set_status("%s selecionado. Vá até um marcador roxo e toque em AÇÃO para iniciar." % current_job)
 
 func _interact() -> void:
     if not job_active:
@@ -261,10 +277,13 @@ func _interact() -> void:
         if nearest == Vector3.INF:
             _set_status("Aproxime-se de um marcador roxo para pegar um serviço.")
             return
-        current_job = "Entrega urbana"
+        if current_job.is_empty():
+            current_job = "Entregador"
+            job_payout = 350
         job_target = Vector3(48, 0, -18) if player.global_position.x < 0 else Vector3(-48, 0, -18)
         job_active = true
-        _set_status("Serviço iniciado: Entrega urbana. Vá até o marcador verde no mapa.")
+        _create_job_destination(job_target)
+        _set_status("Serviço iniciado: %s. Siga até o marcador verde para receber $%d." % [current_job, job_payout])
     else:
         _check_job_distance(true)
 
@@ -272,14 +291,32 @@ func _check_job_distance(force_check: bool = false) -> void:
     if not job_active:
         return
     if player.global_position.distance_to(job_target) < 7.0:
-        money += 350
+        money += job_payout
         job_active = false
+        if is_instance_valid(job_destination_marker):
+            job_destination_marker.queue_free()
+        job_destination_marker = null
         var cash_label := touch_root.get_node_or_null("CashLabel") as Label
         if cash_label:
             cash_label.text = "$ %d" % money
-        _set_status("Entrega concluída! Você recebeu $350. Procure outro serviço.")
+        _set_status("Serviço concluído! %s: você recebeu $%d. Escolha outro emprego." % [current_job, job_payout])
+        current_job = ""
     elif force_check and player.global_position.distance_to(job_target) > 7.0:
         _set_status("O destino ainda está longe. Continue seguindo pela cidade.")
+
+func _create_job_destination(pos: Vector3) -> void:
+    if is_instance_valid(job_destination_marker):
+        job_destination_marker.queue_free()
+    job_destination_marker = MeshInstance3D.new()
+    var beacon := CylinderMesh.new()
+    beacon.top_radius = 1.0
+    beacon.bottom_radius = 1.0
+    beacon.height = 0.35
+    job_destination_marker.mesh = beacon
+    job_destination_marker.position = pos + Vector3(0, 0.3, 0)
+    job_destination_marker.material_override = _material(Color("#38e08b"))
+    add_child(job_destination_marker)
+    _label_3d("DESTINO", pos + Vector3(0, 2.0, 0))
 
 func _nearest_job_marker() -> Vector3:
     var markers := [Vector3(0, 0, 25), Vector3(-48, 0, -18), Vector3(48, 0, 48)]
