@@ -57,12 +57,12 @@ jobs:
 
       - name: Export Android APK
         run: |
-          mkdir -p build game/build
-          godot --headless --path game --export-debug "Android" ../build/NYX_CITY-v0.1.0-debug.apk
+          mkdir -p game/build
+          godot --headless --path game --export-debug "Android" build/NYX_CITY-v0.1.0-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: NYX-CITY-v0.1.0-Android-debug
-          path: build/NYX_CITY-v0.1.0-debug.apk
+          path: game/build/NYX_CITY-v0.1.0-debug.apk
           if-no-files-found: error
