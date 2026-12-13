@@ -10,7 +10,9 @@ var camera: Camera3D
 var status_label: Label
 var money := 2500
 var current_job := ""
+var job_payout := 350
 var job_target := Vector3.ZERO
+var job_destination_marker: MeshInstance3D
 var job_active := false
 var controls := {"forward": false, "back": false, "left": false, "right": false, "run": false}
 var touch_root: Control
@@ -178,8 +180,8 @@ func _build_hud() -> void:
     touch_root.add_child(title)
 
     status_label = Label.new()
-    status_label.position = Vector2(24, 58)
-    status_label.size = Vector2(620, 72)
+    status_label.position = Vector2(24, 54)
+    status_label.size = Vector2(720, 36)
     status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     status_label.add_theme_font_size_override("font_size", 16)
     status_label.add_theme_color_override("font_color", Color.WHITE)
@@ -187,14 +189,14 @@ func _build_hud() -> void:
 
     wanted_label = Label.new()
     wanted_label.text = "PROCURADO: 0/5"
-    wanted_label.position = Vector2(24, 92)
+    wanted_label.position = Vector2(24, 100)
     wanted_label.add_theme_font_size_override("font_size", 16)
     wanted_label.add_theme_color_override("font_color", Color("#ffcf70"))
     touch_root.add_child(wanted_label)
 
     health_label = Label.new()
     health_label.text = "VIDA: 100%"
-    health_label.position = Vector2(24, 118)
+    health_label.position = Vector2(24, 126)
     health_label.add_theme_font_size_override("font_size", 16)
     health_label.add_theme_color_override("font_color", Color("#ff8f8f"))
     touch_root.add_child(health_label)
