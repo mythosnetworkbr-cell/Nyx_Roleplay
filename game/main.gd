@@ -8,7 +8,7 @@ const JUMP_VELOCITY := 6.0
 var player: CharacterBody3D
 var camera: Camera3D
 var camera_yaw := 0.0
-var camera_distance := 8.5
+var camera_distance := 5.8
 var status_label: Label
 var money := 2500
 var current_job := ""
@@ -18,7 +18,7 @@ var job_destination_marker: MeshInstance3D
 var job_active := false
 var controls := {"forward": false, "back": false, "left": false, "right": false, "run": false}
 var touch_root: Control
-var player_body_mesh: MeshInstance3D
+var player_body_mesh: Node3D
 var player_collider: CollisionShape3D
 var active_vehicle: CharacterBody3D
 var vehicles: Array[CharacterBody3D] = []
@@ -86,34 +86,118 @@ func _build_player(spawn: Vector3) -> void:
     player.name = "Player"
     player.position = spawn
     add_child(player)
-
-    var body := MeshInstance3D.new()
-    var mesh := CapsuleMesh.new()
-    mesh.radius = 0.42
-    mesh.height = 1.8
-    body.mesh = mesh
-    body.position.y = 1.0
-    player_body_mesh = body
-    body.material_override = _material(Color("#c4a7ff"))
-    player.add_child(body)
-
+    player_body_mesh = _create_human_character("NYX_Player", Color("#263c72"), Color("#252a36"), Color("#171923"), Color("#4b3026"))
+    player.add_child(player_body_mesh)
     var collider := CollisionShape3D.new()
     var capsule := CapsuleShape3D.new()
-    capsule.radius = 0.42
-    capsule.height = 1.8
+    capsule.radius = 0.34
+    capsule.height = 1.82
     collider.shape = capsule
-    collider.position.y = 1.0
+    collider.position.y = 0.91
     player_collider = collider
     player.add_child(collider)
-
     camera = Camera3D.new()
-    camera.position = Vector3(0, 5.2, 8.5)
     camera.current = true
-    camera.fov = 72
-    player.add_child(camera)
+    camera.fov = 68
+    add_child(camera)
     camera.top_level = true
-    camera.global_position = player.global_position + Vector3(0, 5.2, camera_distance)
+    camera.global_position = player.global_position + Vector3(0, 3.0, camera_distance)
     camera.look_at(player.global_position + Vector3(0, 1.0, 0), Vector3.UP)
+
+func _create_human_character(character_name: String, shirt_color: Color, pants_color: Color, shoe_color: Color, hair_color: Color) -> Node3D:
+    var rig := Node3D.new()
+    rig.name = character_name
+    var skin := _material(Color("#c98e69"))
+    var shirt := _material(shirt_color)
+    var pants := _material(pants_color)
+    var shoes := _material(shoe_color)
+    var hair := _material(hair_color)
+    var dark := _material(Color("#211b1b"))
+    _add_capsule_part(rig, "Torso", Vector3(0, 1.16, 0), 0.28, 0.72, shirt)
+    _add_box_part(rig, "Pelvis", Vector3(0, 0.76, 0), Vector3(0.43, 0.28, 0.25), pants)
+    _add_capsule_part(rig, "Neck", Vector3(0, 1.58, 0), 0.105, 0.22, skin)
+    _add_sphere_part(rig, "Head", Vector3(0, 1.78, 0), Vector3(0.25, 0.31, 0.235), skin)
+    _add_sphere_part(rig, "Hair", Vector3(0, 1.98, 0.025), Vector3(0.255, 0.13, 0.24), hair)
+    _add_sphere_part(rig, "Ear_L", Vector3(-0.255, 1.78, 0), Vector3(0.055, 0.085, 0.07), skin)
+    _add_sphere_part(rig, "Ear_R", Vector3(0.255, 1.78, 0), Vector3(0.055, 0.085, 0.07), skin)
+    _add_sphere_part(rig, "Eye_L", Vector3(-0.09, 1.81, -0.205), Vector3(0.027, 0.035, 0.018), dark)
+    _add_sphere_part(rig, "Eye_R", Vector3(0.09, 1.81, -0.205), Vector3(0.027, 0.035, 0.018), dark)
+    _add_box_part(rig, "Belt", Vector3(0, 0.88, -0.005), Vector3(0.44, 0.065, 0.265), dark)
+    var arms: Array[Node3D] = []
+    for side in [-1.0, 1.0]:
+        var arm := Node3D.new()
+        arm.position = Vector3(side * 0.34, 1.43, 0)
+        rig.add_child(arm)
+        _add_capsule_part(arm, "UpperArm", Vector3(0, -0.22, 0), 0.105, 0.52, shirt)
+        _add_sphere_part(arm, "Elbow", Vector3(0, -0.46, 0), Vector3(0.105, 0.11, 0.105), skin)
+        _add_capsule_part(arm, "Forearm", Vector3(0, -0.62, 0), 0.082, 0.38, skin)
+        _add_sphere_part(arm, "Hand", Vector3(0, -0.84, -0.005), Vector3(0.09, 0.105, 0.075), skin)
+        arms.append(arm)
+    var legs: Array[Node3D] = []
+    for side in [-1.0, 1.0]:
+        var leg := Node3D.new()
+        leg.position = Vector3(side * 0.13, 0.72, 0)
+        rig.add_child(leg)
+        _add_capsule_part(leg, "Thigh", Vector3(0, -0.20, 0), 0.135, 0.52, pants)
+        _add_sphere_part(leg, "Knee", Vector3(0, -0.43, -0.005), Vector3(0.125, 0.13, 0.13), pants)
+        _add_capsule_part(leg, "Shin", Vector3(0, -0.64, 0), 0.095, 0.43, pants)
+        _add_box_part(leg, "Shoe", Vector3(0, -0.91, -0.065), Vector3(0.22, 0.13, 0.34), shoes)
+        legs.append(leg)
+    rig.set_meta("arm_pivots", arms)
+    rig.set_meta("leg_pivots", legs)
+    rig.set_meta("walk_phase", 0.0)
+    return rig
+
+func _add_capsule_part(parent: Node3D, part_name: String, pos: Vector3, radius: float, height: float, material: Material) -> MeshInstance3D:
+    var part := MeshInstance3D.new()
+    part.name = part_name
+    var mesh := CapsuleMesh.new()
+    mesh.radius = radius
+    mesh.height = height
+    part.mesh = mesh
+    part.position = pos
+    part.material_override = material
+    parent.add_child(part)
+    return part
+
+func _add_sphere_part(parent: Node3D, part_name: String, pos: Vector3, dimensions: Vector3, material: Material) -> MeshInstance3D:
+    var part := MeshInstance3D.new()
+    part.name = part_name
+    var mesh := SphereMesh.new()
+    mesh.radius = 0.5
+    mesh.height = 1.0
+    part.mesh = mesh
+    part.position = pos
+    part.scale = dimensions * 2.0
+    part.material_override = material
+    parent.add_child(part)
+    return part
+
+func _add_box_part(parent: Node3D, part_name: String, pos: Vector3, dimensions: Vector3, material: Material) -> MeshInstance3D:
+    var part := MeshInstance3D.new()
+    part.name = part_name
+    var mesh := BoxMesh.new()
+    mesh.size = dimensions
+    part.mesh = mesh
+    part.position = pos
+    part.material_override = material
+    parent.add_child(part)
+    return part
+
+func _animate_human(rig: Node3D, movement_speed: float, delta: float) -> void:
+    if rig == null:
+        return
+    var phase := float(rig.get_meta("walk_phase", 0.0)) + delta * 8.0
+    rig.set_meta("walk_phase", phase)
+    var swing := sin(phase) * 0.58 * clampf(movement_speed / RUN_SPEED, 0.0, 1.0)
+    var arms: Array = rig.get_meta("arm_pivots", [])
+    var legs: Array = rig.get_meta("leg_pivots", [])
+    if arms.size() == 2:
+        arms[0].rotation.x = -swing
+        arms[1].rotation.x = swing
+    if legs.size() == 2:
+        legs[0].rotation.x = swing
+        legs[1].rotation.x = -swing
 
 func _physics_process(delta: float) -> void:
     if player == null:
@@ -144,6 +228,7 @@ func _physics_process(delta: float) -> void:
         if direction.length() > 0.1:
             player.rotation.y = atan2(-direction.x, -direction.z)
         player.move_and_slide()
+    _animate_human(player_body_mesh, Vector2(player.velocity.x, player.velocity.z).length(), delta)
     _update_camera(delta)
     _check_job_distance()
     _update_civilians(delta)
