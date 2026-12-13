@@ -7,6 +7,8 @@ const JUMP_VELOCITY := 6.0
 
 var player: CharacterBody3D
 var camera: Camera3D
+var camera_yaw := 0.0
+var camera_distance := 8.5
 var status_label: Label
 var money := 2500
 var current_job := ""
@@ -109,7 +111,9 @@ func _build_player(spawn: Vector3) -> void:
     camera.current = true
     camera.fov = 72
     player.add_child(camera)
-    camera.look_at(Vector3(0, 1.0, 0), Vector3.UP)
+    camera.top_level = true
+    camera.global_position = player.global_position + Vector3(0, 5.2, camera_distance)
+    camera.look_at(player.global_position + Vector3(0, 1.0, 0), Vector3.UP)
 
 func _physics_process(delta: float) -> void:
     if player == null:
@@ -140,12 +144,15 @@ func _physics_process(delta: float) -> void:
         if direction.length() > 0.1:
             player.rotation.y = atan2(-direction.x, -direction.z)
         player.move_and_slide()
+    _update_camera(delta)
     _check_job_distance()
     _update_civilians(delta)
     _update_police(delta)
 
 func _unhandled_input(event: InputEvent) -> void:
-    if event is InputEventKey and event.pressed and not event.echo:
+    if event is InputEventScreenDrag:
+        camera_yaw -= event.relative.x * 0.005
+    elif event is InputEventKey and event.pressed and not event.echo:
         match event.keycode:
             KEY_W, KEY_UP: controls["forward"] = true
             KEY_S, KEY_DOWN: controls["back"] = true
@@ -163,6 +170,14 @@ func _unhandled_input(event: InputEvent) -> void:
             KEY_A, KEY_LEFT: controls["left"] = false
             KEY_D, KEY_RIGHT: controls["right"] = false
             KEY_SHIFT: controls["run"] = false
+
+func _update_camera(delta: float) -> void:
+    if camera == null or player == null:
+        return
+    var offset := Vector3(sin(camera_yaw) * camera_distance, 5.2, cos(camera_yaw) * camera_distance)
+    var target_position := player.global_position + offset
+    camera.global_position = camera.global_position.lerp(target_position, minf(1.0, delta * 7.0))
+    camera.look_at(player.global_position + Vector3(0, 1.1, 0), Vector3.UP)
 
 func _build_hud() -> void:
     var layer := CanvasLayer.new()
@@ -381,6 +396,18 @@ func _create_vehicle(pos: Vector3, paint: Color, label: String) -> void:
     cabin.position = Vector3(0, 1.22, -0.15)
     cabin.material_override = _material(Color("#253044"))
     car.add_child(cabin)
+    for wheel_x in [-0.92, 0.92]:
+        for wheel_z in [-1.18, 1.18]:
+            var wheel := MeshInstance3D.new()
+            var wheel_mesh := CylinderMesh.new()
+            wheel_mesh.top_radius = 0.34
+            wheel_mesh.bottom_radius = 0.34
+            wheel_mesh.height = 0.22
+            wheel.mesh = wheel_mesh
+            wheel.rotation.z = PI / 2.0
+            wheel.position = Vector3(wheel_x, 0.34, wheel_z)
+            wheel.material_override = _material(Color("#151922"))
+            car.add_child(wheel)
     var collider := CollisionShape3D.new()
     var shape := BoxShape3D.new()
     shape.size = Vector3(2.0, 1.3, 3.7)
