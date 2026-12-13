@@ -60,9 +60,20 @@ jobs:
           mkdir -p game/build
           godot --headless --path game --export-debug "Android" build/NYX_CITY-v0.1.0-debug.apk
 
-      - name: Upload APK
+      - name: Sign Android APK
+        run: |
+          apksigner sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --out game/build/NYX_CITY-v0.1.1-debug-signed.apk \
+            game/build/NYX_CITY-v0.1.0-debug.apk
+          apksigner verify --verbose --print-certs game/build/NYX_CITY-v0.1.1-debug-signed.apk
+
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: NYX-CITY-v0.1.0-Android-debug
-          path: game/build/NYX_CITY-v0.1.0-debug.apk
+          name: NYX-CITY-v0.1.1-Android-signed
+          path: game/build/NYX_CITY-v0.1.1-debug-signed.apk
           if-no-files-found: error
